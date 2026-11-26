@@ -8,7 +8,7 @@ It harvests **waste heat (Thermoelectric Generator)** and **solar PV**, conditio
 **MPPT DC-DC converters**, stores it in a **battery ESS**, and uses a **real-time controller** to
 keep critical greenhouse systems alive during grid outages.
 
-**Live demo (simulator):** `https://<your-username>.github.io/urban-greenhouse-energy-system/`
+**Live demo (simulator):** `https://vikashsingh96530-glitch.github.io/urban-greenhouse-energy-system/`
 
 ## Features
 - Dual-source harvesting: TEG (waste heat) + solar PV
