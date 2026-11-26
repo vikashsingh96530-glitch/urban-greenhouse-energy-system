@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Urban Greenhouse Energy Harvesting & Power Conditioning</title>
+<style>
+:root{--bg:#f4f7f2;--card:#fff;--tx:#1d2a1f;--mut:#5d6b60;--bd:#d9e2d6;--sol:#e8a317;--teg:#d9534f;--bat:#2f8f5b;--grid:#3b7bd1;--load:#7a5ab8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a14;--card:#1b261e;--tx:#e6efe6;--mut:#92a396;--bd:#2c3b2f;--sol:#f0b72f;--teg:#ef7370;--bat:#4cc788;--grid:#6aa3ee;--load:#a98be0}}
+:root[data-theme="dark"]{--bg:#121a14;--card:#1b261e;--tx:#e6efe6;--mut:#92a396;--bd:#2c3b2f;--sol:#f0b72f;--teg:#ef7370;--bat:#4cc788;--grid:#6aa3ee;--load:#a98be0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;max-width:1100px;margin:auto}
+h1{font-size:20px;margin:0 0 2px}p.s{color:var(--mut);margin:0 0 14px;font-size:13px}
+.g{display:grid;gap:12px}.k{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.c2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:22px}.kpi span{font-size:12px;color:var(--mut)}
+canvas{width:100%;height:210px;display:block}
+label{display:flex;justify-content:space-between;font-size:13px;margin-top:8px}input[type=range]{width:100%}
+button{background:var(--bat);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;margin:4px 4px 0 0}
+button.o{background:transparent;color:var(--tx);border:1px solid var(--bd)}button.on{background:var(--teg)}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.leg span{font-size:12px;margin-right:10px;color:var(--mut)}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+pre{background:var(--bg);padding:10px;border-radius:8px;overflow-x:auto;font-size:12px;margin:0}
+h3{margin:0 0 6px;font-size:14px}
+</style></head><body>
+<h1>🌱 Urban Greenhouse: Energy Harvesting & Power Conditioning</h1>
+<p class="s">Real-time simulation of TEG waste-heat recovery + solar PV → MPPT DC-DC bus → battery ESS → grid-tied greenhouse loads, with fault injection.</p>
+
+<div class="g k" id="kpis"></div>
+
+<div class="g c2" style="margin-top:12px">
+ <div class="card"><h3>Power flow (W)</h3><canvas id="c1"></canvas>
+  <div class="leg"><span><i style="background:var(--sol)"></i>Solar</span><span><i style="background:var(--teg)"></i>TEG</span><span><i style="background:var(--load)"></i>Load</span><span><i style="background:var(--grid)"></i>Grid (+import/−export)</span></div></div>
+ <div class="card"><h3>Battery SoC (%) & greenhouse ΔT (°C)</h3><canvas id="c2"></canvas>
+  <div class="leg"><span><i style="background:var(--bat)"></i>SoC</span><span><i style="background:var(--teg)"></i>ΔT (inside − outside)</span></div></div>
+</div>
+
+<div class="g c2" style="margin-top:12px">
+ <div class="card"><h3>Controls</h3>
+  <button id="play">⏸ Pause</button><button class="o" id="reset">↺ Reset day</button>
+  <label>Sim speed <span id="vs">10×</span></label><input type="range" id="sp" min="1" max="60" value="10">
+  <label>Cloud cover <span id="vc">20%</span></label><input type="range" id="cl" min="0" max="100" value="20">
+  <label>Battery capacity <span id="vb">5.0 kWh</span></label><input type="range" id="bc" min="2" max="12" step="0.5" value="5">
+  <div style="margin-top:8px"><b style="font-size:13px">Fault injection</b><br>
+   <button class="o" id="fg">Grid outage</button><button class="o" id="ft">TEG failure</button><button class="o" id="fs">Solar shading</button></div></div>
+ <div class="card"><h3>Controller status</h3><div id="st"></div>
+  <pre id="log" style="margin-top:8px;height:120px;overflow:auto"></pre></div>
+</div>
+
+<div class="card" style="margin-top:12px"><h3>Controller logic (portable to Arduino / Raspberry Pi)</h3>
+<pre>// Runs every control cycle (Arduino: 100 ms ADC loop, RPi: MQTT supervisor)
+P_gen  = mppt(solar) + mppt(teg)          // perturb &amp; observe, per source
+P_bus  = P_gen * eta_dcdc(P_gen)          // converter efficiency model
+if (!grid_ok) {                           // ISLANDED MODE
+  if (soc &lt; 40) shed(grow_lights);        // load shedding priority 3
+  if (soc &lt; 20) shed(ventilation_extra);  // keep sensors, pumps, controller
+} 
+net = P_bus - P_load
+if (net &gt; 0) { charge battery to 95%, export remainder if grid_ok }
+else          { discharge down to 15% reserve, import from grid if grid_ok }
+if (soc &lt; 15 &amp;&amp; !grid_ok) CRITICAL_ONLY mode + alarm</pre></div>
+
+<script>
+const $=id=>document.getElementById(id),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let S,playing=true,F={grid:false,teg:false,sun:false};
+function init(){S={m:0,soc:60,h:[],E:{sol:0,teg:0,load:0,imp:0,exp:0,crit:0,gridDown:0,shed:0,black:0,steps:0},log:[]}}
+init();
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function lg(t){const h=Math.floor(S.m/60),m=S.m%60;S.log.unshift(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}  ${t}`);S.log.length=Math.min(S.log.length,40)}
+function eta(p,cap){const f=clamp(p/cap,0,1);return p<5?0:0.90+0.07*Math.sin(f*Math.PI*0.75)+0.01}
+let mode='NORMAL',prevMode='';
+function step(){
+ const m=S.m,hr=m/60,cap=+$('bc').value*1000,cloud=+$('cl').value/100;
+ const irr=Math.max(0,Math.sin(Math.PI*(hr-6)/12))*(1-0.75*cloud)*(F.sun?0.35:1);
+ const outT=18+8*Math.sin(Math.PI*(hr-9)/12), inT=outT+6+22*irr+3*Math.sin(m/37);
+ const dT=Math.max(0,inT-outT-(F.teg?99:0)); // waste-heat gradient across TEG
+ const raw_sol=1200*irr, raw_teg=F.teg?0:0.1*dT*dT;
+ const sol=raw_sol*eta(raw_sol,1200)*0.99, teg=raw_teg*eta(raw_teg,250); // after MPPT + DC-DC
+ const gridOk=!F.grid;
+ // loads
+ const crit=120+(inT>30?60:0);                         // sensors, controller, irrigation pumps
+ const vent=clamp((inT-26)*30,0,300);                  // climate fans
+ const lights=(hr>=18&&hr<23)?600:0;                   // supplemental grow lights
+ let shed=0,vOn=vent,lOn=lights;
+ if(!gridOk){ if(S.soc<40){lOn=0}; if(S.soc<20){vOn=Math.min(vent,80)} }
+ const load=crit+vOn+lOn;shed=(lights-lOn)+(vent-vOn);
+ const gen=sol+teg;let net=gen-load,grid=0,black=false;
+ const dt=1/60; // hours
+ const reserve=15,maxSoc=95;
+ if(net>0){const room=(maxSoc-S.soc)/100*cap/dt;const ch=Math.min(net,room,1500);S.soc+=ch*dt*0.96/cap*100;grid=-(net-ch)*(gridOk?1:0)}
+ else{const avail=Math.max(0,(S.soc-reserve)/100*cap/dt);const dis=Math.min(-net,avail,2000);S.soc-=dis*dt/0.96/cap*100;const need=-net-dis;
+  if(need>1){if(gridOk)grid=need;else black=need>0&&(crit>gen+dis+1)}}
+ mode=!gridOk?(S.soc<15?'CRITICAL ONLY':S.soc<40?'ISLANDED · SHEDDING':'ISLANDED'):(net>0?(S.soc>=maxSoc?'EXPORTING':'CHARGING'):'DISCHARGING');
+ if(mode!==prevMode){lg('Mode → '+mode);prevMode=mode}
+ const E=S.E,k=dt/1000;E.sol+=sol*k;E.teg+=teg*k;E.load+=load*k;E.shed+=shed*k;
+ if(grid>0)E.imp+=grid*k;else E.exp+=-grid*k;
+ E.steps++;if(!gridOk)E.gridDown++;if(!black)E.crit++;else E.black++;
+ S.h.push({sol,teg,load,grid,soc:S.soc,dT});S.m++;
+ if(S.m>=1440){lg('Day complete');playing=false;$('play').textContent='▶ Play'}
+}
+function line(ctx,w,h,data,col,min,max,fill){ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();data.forEach((v,i)=>{const x=i/1440*w,y=h-(v-min)/(max-min)*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+function chart(id,series,min,max,ticks){const c=$(id),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*r;c.height=h*r;const x=c.getContext('2d');x.scale(r,r);
+ x.strokeStyle=css('--bd');x.fillStyle=css('--mut');x.font='11px system-ui';x.lineWidth=1;
+ for(let i=0;i<=4;i++){const y=h-18-i/4*(h-18);x.beginPath();x.moveTo(30,y);x.lineTo(w,y);x.stroke();x.fillText(Math.round(min+(max-min)*i/4),0,y+3)}
+ for(let t=0;t<=24;t+=6)x.fillText(t+'h',30+t/24*(w-30)-8,h-4);
+ x.save();x.translate(30,0);const W=w-30,H=h-18;
+ // grid-outage shading
+ series.forEach(s=>line(x,W,H,s.d,css(s.c),min,max));x.restore();
+ const cur=S.m/1440*(w-30)+30;x.strokeStyle=css('--mut');x.setLineDash([3,3]);x.beginPath();x.moveTo(cur,0);x.lineTo(cur,h-18);x.stroke();x.setLineDash([])}
+function render(){
+ const H=S.h,L=H[H.length-1]||{sol:0,teg:0,load:0,grid:0,soc:S.soc,dT:0},E=S.E;
+ const tot=E.sol+E.teg,auton=E.load>0?clamp((E.load-E.imp)/E.load*100,0,100):100,up=E.steps?E.crit/E.steps*100:100;
+ const t=`${String(Math.floor(S.m/60)%24).padStart(2,'0')}:${String(S.m%60).padStart(2,'0')}`;
+ const K=[['Sim time',t],['Solar now',Math.round(L.sol)+' W'],['TEG now',Math.round(L.teg)+' W'],['Load now',Math.round(L.load)+' W'],['Battery',L.soc.toFixed(0)+'%'],['Harvested',tot.toFixed(2)+' kWh'],['Energy autonomy',auton.toFixed(0)+'%'],['Critical uptime',up.toFixed(1)+'%']];
+ $('kpis').innerHTML=K.map(a=>`<div class="card kpi"><span>${a[0]}</span><b>${a[1]}</b></div>`).join('');
+ const col=mode.startsWith('CRIT')?'var(--teg)':mode.startsWith('ISL')?'var(--sol)':'var(--bat)';
+ $('st').innerHTML=`<span class="badge" style="background:${col};color:#fff">${mode}</span>
+  <p style="font-size:13px;margin:8px 0 0">Grid: <b>${F.grid?'OUTAGE':'connected'}</b> · TEG: <b>${F.teg?'FAULT':'ok'}</b> · PV: <b>${F.sun?'shaded':'ok'}</b><br>
+  Grid import ${E.imp.toFixed(2)} kWh · export ${E.exp.toFixed(2)} kWh · TEG share ${tot?(E.teg/tot*100).toFixed(0):0}%<br>
+  Load shed ${E.shed.toFixed(2)} kWh · blackout minutes ${E.black}</p>`;
+ $('log').textContent=S.log.join('\n')||'Waiting for events…';
+ chart('c1',[{d:H.map(h=>h.sol),c:'--sol'},{d:H.map(h=>h.teg),c:'--teg'},{d:H.map(h=>h.load),c:'--load'},{d:H.map(h=>h.grid),c:'--grid'}],-600,1400);
+ chart('c2',[{d:H.map(h=>h.soc),c:'--bat'},{d:H.map(h=>h.dT*2),c:'--teg'}],0,100);
+}
+function tick(){if(playing)for(let i=0;i<+$('sp').value&&S.m<1440;i++)step();render()}
+setInterval(tick,100);
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'⏸ Pause':'▶ Play'};
+$('reset').onclick=()=>{init();playing=true;mode='NORMAL';prevMode='';$('play').textContent='⏸ Pause'};
+$('sp').oninput=e=>$('vs').textContent=e.target.value+'×';
+$('cl').oninput=e=>$('vc').textContent=e.target.value+'%';
+$('bc').oninput=e=>$('vb').textContent=(+e.target.value).toFixed(1)+' kWh';
+[['fg','grid','Grid outage'],['ft','teg','TEG failure'],['fs','sun','Solar shading']].forEach(([id,k,n])=>$(id).onclick=()=>{F[k]=!F[k];$(id).classList.toggle('on',F[k]);lg(n+(F[k]?' injected':' cleared'))});
+</script></body></html>
